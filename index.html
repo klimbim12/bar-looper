@@ -91,11 +91,20 @@ header form{flex:1 1 420px;display:flex;gap:8px}header form input{flex:1}
 .list li{display:flex;gap:6px;align-items:center}.list li button:first-child{flex:1;text-align:left}
 .list .x{padding:0 12px;color:var(--mut)}
 details summary{cursor:pointer;font-size:14px;color:var(--mut)}
+.pbar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.pbar i{display:block;height:100%;width:0;background:var(--sel)}
+#anaRes{margin-top:12px;padding:12px;border-radius:12px;background:var(--selbg)}
+#anaRes .big{font-size:24px;font-weight:800;letter-spacing:-.02em}
+#anaRes .row button{min-height:36px;font-size:14px}
 kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;font:12px Pretendard,sans-serif}
 </style>
  <aside class="side">
   <div class="card">
-    <h2>템포와 첫 박</h2>
+    <h2>자동 분석</h2>
+    <div class="row"><button id="anaBtn" class="on">템포·마디 자동 분석</button><select id="anaRate" aria-label="분석 재생 속도"><option value="1">1× 가장 정확</option><option value="1.5" selected>1.5× 보통</option><option value="2">2× 빠름</option></select></div>
+    <p class="mut" style="margin:8px 0 0">컴퓨터의 Chrome·Edge에서 됩니다. 공유 창이 뜨면 <b>이 탭</b>을 고르고 <b>탭 오디오도 공유</b>를 켜 주세요. 영상이 처음부터 재생되며 소리로 박을 찾습니다(녹음·저장하지 않음).</p>
+    <div id="anaProg" hidden style="margin-top:10px"><div class="pbar"><i id="anaBarFill"></i></div><div class="row" style="margin-top:8px"><span class="mut" id="anaTxt" style="flex:1"></span><button id="anaStop">여기까지 분석</button><button id="anaCancel">취소</button></div></div>
+    <div id="anaRes" hidden></div>
+    <h2 style="margin-top:18px">템포와 첫 박</h2>
     <div class="f">
       <label for="bpm">BPM</label>
       <div class="row"><input id="bpm" type="number" step="0.01" min="20" max="400" value="120" style="width:6.5em"><div class="row nud"><button data-bpm="-1">−1</button><button data-bpm="-0.1">−.1</button><button data-bpm="0.1">+.1</button><button data-bpm="1">+1</button></div></div>
@@ -138,36 +147,42 @@ kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;paddi
 <style>
 .gridHead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:20px 0 10px}
 .gridHead h2{margin:0;font-size:18px}
-.bars{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:6px;user-select:none}
-.bar{position:relative;min-height:46px;padding:0;border-radius:8px;font-weight:600;font-size:15px;overflow:hidden}
-.bar.pick{background:var(--pick);color:var(--mut)}
-.bar.in{background:var(--selbg);border-color:var(--sel);color:var(--ink)}
-.bar.edge{background:var(--sel);color:#fff}
+.bars{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;user-select:none}
+.bars.u1{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
+.bar{position:relative;min-height:74px;padding:8px 4px;border-radius:12px;overflow:hidden;display:grid;place-content:center;gap:2px;text-align:center}
+.bar b{font-size:17px;font-weight:700}.bar span{font-size:14px;color:var(--mut)}
+.bar.pick{background:var(--pick)}
+.bar.in{background:var(--sel);border-color:var(--sel);color:#fff}.bar.in span{color:#fff;opacity:.85}
+.unit{display:flex;align-items:center;gap:6px}.unit button{min-width:44px;font-size:20px;padding:0}.unit output{min-width:4.5em;text-align:center;font-weight:700}
 .bar.now{box-shadow:inset 0 0 0 3px var(--now)}
 .bar i{position:absolute;left:0;bottom:0;height:4px;background:var(--now);width:0}
 .bar.sec::after{content:"";position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--sel)}
-.bar.edge.sec::after{background:#fff}
+.bar.in.sec::after{background:#fff}
 </style>
 <div class="gridHead">
   <h2>마디 <span class="mut" id="barCount"></span></h2>
+  <div class="unit"><span class="mut">마디 단위</span><button id="uMinus" aria-label="단위 줄이기">−</button><output id="uVal">4마디</output><button id="uPlus" aria-label="단위 늘리기">+</button></div>
   <div class="row"><button id="rangeBtn" title="휴대폰에서: 켜고 시작 마디, 끝 마디를 차례로 탭">범위 선택</button><button id="clearSel">선택 해제</button></div>
 </div>
-<div class="bars" id="bars"><p class="mut">영상을 불러오면 BPM과 1마디 시작 위치로 곡 전체가 마디로 나뉩니다. 회색 칸은 1마디 앞의 전주(픽업)입니다.</p></div>
-<p class="mut" style="margin-top:14px">한 칸을 누르면 그 마디만, 드래그하거나 Shift+클릭하면 여러 마디를 반복합니다. 템포가 중간에 바뀌는 곡은 바뀌는 지점에서 "지금 = 가까운 마디 첫 박"으로 다시 맞추세요. 설정은 영상마다 이 브라우저에 저장됩니다.</p>
+<div class="bars" id="bars"><p class="mut">영상을 불러온 뒤 자동 분석을 하면 곡 전체가 마디로 나뉘고 시간이 표시됩니다. 회색 칸은 1마디 앞의 전주입니다.</p></div>
+<p class="mut" style="margin-top:14px">카드를 누르면 그 구간을, 드래그하거나 Shift+클릭하면 여러 카드를 이어서 반복합니다. 템포가 중간에 바뀌는 곡은 바뀌는 지점에서 "지금 = 가까운 마디 첫 박"으로 다시 맞추세요. 설정은 영상마다 이 브라우저에 저장됩니다.</p>
 </div>
 
 <script>
 {
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-const S={vid:null,bpm:120,beats:4,offset:0,a:null,b:null,sections:[]};
+const S={vid:null,bpm:120,beats:4,offset:0,a:null,b:null,sections:[],unit:4,ana:null};
+const UNITS=[1,2,4,8,16];
+let ANA=null,REC=null,analyzing=false,anchor=null;
 let P=null,ready=false,apiReady=false,pending=null,dur=0,loop=true,click=false,ramp=false,loops=0,counting=false,countTimer=null,lastBeat=null,rangeMode=false,dragging=false,curBar=null;
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=t=>{t=Math.max(0,t);const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(2)};
 const spb=()=>60/S.bpm, bd=()=>spb()*S.beats, bs=n=>S.offset+(n-1)*bd();
 function msg(t){const m=$('#msg');m.textContent=t||'';m.style.display=t?'block':'none'}
-function save(){if(S.vid)store.set('bl:v:'+S.vid,{bpm:S.bpm,beats:S.beats,offset:S.offset,a:S.a,b:S.b,sections:S.sections})}
+const mmss=t=>{t=Math.max(0,Math.floor(t+1e-6));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+function save(){if(S.vid)store.set('bl:v:'+S.vid,{bpm:S.bpm,beats:S.beats,offset:S.offset,a:S.a,b:S.b,sections:S.sections,unit:S.unit,ana:S.ana})}
 
 /* ---------- 오디오(클릭) ---------- */
 let AC=null;
@@ -187,8 +202,10 @@ function makePlayer(id){
 function load(id){
   msg('');S.vid=id;dur=0;loops=0;$('#loopN').textContent=0;
   const saved=store.get('bl:v:'+id)||{};
-  Object.assign(S,{bpm:120,beats:4,offset:0,a:null,b:null,sections:[]},saved);
-  syncInputs();renderGrid();renderSecs();
+  if(analyzing)endRec(false);ANA=null;
+  Object.assign(S,{bpm:120,beats:4,offset:0,a:null,b:null,sections:[],unit:4,ana:null},saved);
+  syncInputs();renderGrid();renderSecs();showAna();
+  if(!S.ana)msg('영상을 불러왔어요. 오른쪽의 "템포·마디 자동 분석"을 누르면 마디와 시간이 자동으로 나뉘어요.');
   if(apiReady)makePlayer(id);else pending=id;
 }
 function afterLoad(){setTimeout(()=>{dur=P.getDuration()||0;renderGrid()},400)}
@@ -202,25 +219,33 @@ function select(a,b){
 }
 function paintSel(){
   const r=range();
-  $$('.bar').forEach(el=>{const n=+el.dataset.n,inR=r&&n>=r[2]&&n<=r[3];el.classList.toggle('in',!!inR);el.classList.toggle('edge',!!r&&(n===r[2]||n===r[3]))});
+  $$('.bar').forEach(el=>{const a=+el.dataset.a,b=+el.dataset.b;el.classList.toggle('in',!!r&&b>=r[2]&&a<=r[3])});
   $('#rangeTxt').textContent=r?(r[2]===r[3]?r[2]+'마디':r[2]+'–'+r[3]+'마디 ('+(r[3]-r[2]+1)+'마디)')+' · '+fmt(r[0])+' → '+fmt(r[1]):'반복 구간 없음 · 아래 마디를 눌러 고르세요';
 }
 function renderGrid(){
   const box=$('#bars');
   if(!S.vid||!dur){$('#barCount').textContent='';if(S.vid)box.innerHTML='<p class="mut">영상 길이를 읽는 중… 재생을 한 번 누르면 바로 나뉩니다.</p>';return}
-  const nMin=1-Math.floor(S.offset/bd()+1e-9),nMax=Math.min(Math.ceil((dur-S.offset)/bd()),nMin+3000);
-  const secBars=new Set();S.sections.forEach(s=>secBars.add(Math.min(s.a,s.b)));
-  let h='';for(let n=nMin;n<=nMax;n++)h+='<button class="bar'+(n<1?' pick':'')+(secBars.has(n)?' sec':'')+'" data-n="'+n+'" title="'+fmt(bs(n))+'">'+n+'<i></i></button>';
-  box.innerHTML=h;$('#barCount').textContent='· '+Math.max(0,nMax)+'마디 · 한 마디 '+bd().toFixed(2)+'초';curBar=null;paintSel();
+  const U=S.unit,nMin=1-Math.floor(S.offset/bd()+1e-9),nMax=Math.min(Math.ceil((dur-S.offset)/bd()-1e-6),3000);
+  const secStarts=S.sections.map(s=>Math.min(s.a,s.b));
+  const card=(a,b,label)=>'<button class="bar'+(a<1?' pick':'')+(secStarts.some(n=>n>=a&&n<=b)?' sec':'')+'" data-a="'+a+'" data-b="'+b+'"><b>'+label+'</b><span>'+mmss(Math.max(0,bs(a)))+'–'+mmss(Math.min(dur,bs(b+1)))+'</span><i></i></button>';
+  let h='';
+  if(nMin<1&&S.offset>.3)h+=card(nMin,0,'시작 전');
+  for(let n=1;n<=nMax;n+=U){const e=Math.min(n+U-1,nMax);h+=card(n,e,n===e?n+'마디':n+'–'+e+'마디')}
+  box.className='bars'+(U===1?' u1':'');box.innerHTML=h;
+  $('#uVal').textContent=U+'마디';
+  $('#barCount').textContent='· 전체 '+Math.max(0,nMax)+'마디 · '+(+S.bpm.toFixed(2))+' BPM · 한 마디 '+bd().toFixed(2)+'초';curBar=null;paintSel();
 }
 const bars=$('#bars');
 bars.addEventListener('pointerdown',e=>{
-  const el=e.target.closest('.bar');if(!el)return;const n=+el.dataset.n;audio();
-  if((e.shiftKey||rangeMode)&&S.a!=null&&!(rangeMode&&S.a!==S.b)){select(S.a,n);return}
-  select(n,n);if(e.pointerType==='mouse'){dragging=true;e.preventDefault()}
+  const el=e.target.closest('.bar');if(!el)return;const a=+el.dataset.a,b=+el.dataset.b;audio();
+  if((e.shiftKey||rangeMode)&&anchor&&S.a!=null&&!(rangeMode&&(S.a!==anchor[0]||S.b!==anchor[1]))){a>=anchor[0]?select(anchor[0],b):select(a,anchor[1]);return}
+  anchor=[a,b];select(a,b);if(e.pointerType==='mouse'){dragging=true;e.preventDefault()}
 });
-bars.addEventListener('pointerover',e=>{if(!dragging)return;const el=e.target.closest('.bar');if(el&&+el.dataset.n!==S.b){S.b=+el.dataset.n;paintSel()}});
+bars.addEventListener('pointerover',e=>{if(!dragging)return;const el=e.target.closest('.bar');if(!el)return;const a=+el.dataset.a,b=+el.dataset.b;
+  if(a>=anchor[0]){S.a=anchor[0];S.b=b}else{S.a=a;S.b=anchor[1]}paintSel()});
 window.addEventListener('pointerup',()=>{if(dragging){dragging=false;select(S.a,S.b)}});
+const setUnit=d=>{const i=Math.max(0,Math.min(UNITS.length-1,UNITS.indexOf(S.unit)+d));S.unit=UNITS[i];save();renderGrid()};
+$('#uMinus').onclick=()=>setUnit(-1);$('#uPlus').onclick=()=>setUnit(1);
 $('#clearSel').onclick=()=>{S.a=S.b=null;paintSel();save()};
 $('#rangeBtn').onclick=e=>{rangeMode=!rangeMode;e.currentTarget.classList.toggle('on',rangeMode)};
 function shiftSel(d){const r=range();if(!r)return;const len=r[3]-r[2]+1;select(r[2]+d*len,r[3]+d*len)}
@@ -262,12 +287,15 @@ function show(t){
   const x=(t-S.offset)/spb(),n=Math.floor(x/S.beats)+1,beat=((Math.floor(x)%S.beats)+S.beats)%S.beats;
   $('#nowBar').firstChild.nodeValue=String(n);
   $$('#dots .dot').forEach((d,i)=>d.classList.toggle('on',i===beat));
-  if(n!==curBar){const o=bars.querySelector('.bar.now');if(o){o.classList.remove('now');o.querySelector('i').style.width='0'}curBar=n}
-  const el=bars.querySelector('.bar[data-n="'+n+'"]');if(el){el.classList.add('now');el.querySelector('i').style.width=((x/S.beats-n+1)*100).toFixed(1)+'%'}
+  const ca=n<1?null:1+Math.floor((n-1)/S.unit)*S.unit;
+  const el=ca==null?bars.querySelector('.bar.pick'):bars.querySelector('.bar[data-a="'+ca+'"]');
+  if(el!==curBar){if(curBar){curBar.classList.remove('now');curBar.querySelector('i').style.width='0'}curBar=el}
+  if(el){const a=+el.dataset.a,b=+el.dataset.b,t0=Math.max(0,bs(a)),t1=bs(b+1);el.classList.add('now');el.querySelector('i').style.width=Math.min(100,Math.max(0,(t-t0)/(t1-t0)*100)).toFixed(1)+'%'}
 }
 setInterval(()=>{
   if(!ready)return;
   if(!dur){const d=P.getDuration();if(d){dur=d;renderGrid()}}
+  if(analyzing){recTick();return}
   if(counting)return;
   const t=P.getCurrentTime();show(t);
   if(P.getPlayerState()!==1){lastBeat=null;return}
@@ -293,7 +321,7 @@ function syncInputs(){$('#bpm').value=+S.bpm.toFixed(2);$('#beats').value=S.beat
   $('#dots').innerHTML=Array.from({length:S.beats},(_,i)=>'<span class="dot'+(i===0?' acc':'')+'">'+(i+1)+'</span>').join('')}
 function setTempo(p){Object.assign(S,p);S.bpm=Math.min(400,Math.max(20,S.bpm||120));S.offset=Math.max(0,S.offset||0);lastBeat=null;syncInputs();renderGrid();save()}
 $('#bpm').onchange=e=>setTempo({bpm:+e.target.value});
-$('#beats').onchange=e=>setTempo({beats:+e.target.value});
+$('#beats').onchange=e=>{const N=+e.target.value;if(ANA){const pl=placeBars(ANA,N);setTempo({beats:N,offset:pl.offset});S.ana.beats=N;save();showAna()}else setTempo({beats:N})};
 $('#offset').onchange=e=>setTempo({offset:+e.target.value});
 $$('[data-bpm]').forEach(b=>b.onclick=()=>setTempo({bpm:Math.round((S.bpm+ +b.dataset.bpm)*100)/100}));
 $$('[data-off]').forEach(b=>b.onclick=()=>setTempo({offset:Math.round((S.offset+ +b.dataset.off)*1000)/1000}));
@@ -310,6 +338,190 @@ function tap(){
   const bpm=Math.round(60/(num/den)*100)/100;setTempo({bpm});$('#tapInfo').textContent=n+'번 → '+bpm+' BPM'+(playing?' (영상 기준)':'');
 }
 $('#tap').onclick=tap;
+
+/* ---------- 자동 분석: 탭 소리 캡처 ---------- */
+let userRate=1;
+async function startAnalysis(){
+  if(!ready){msg('먼저 영상을 불러와 주세요.');return}
+  if(analyzing)return;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){msg('이 브라우저는 탭 소리 분석을 지원하지 않아요. 컴퓨터의 Chrome이나 Edge에서 열어 주세요. (BPM과 1마디 시작은 직접 맞출 수 있어요.)');return}
+  const ac=audio();let stream;
+  try{stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},preferCurrentTab:true,selfBrowserSurface:'include',systemAudio:'include'})}
+  catch(e){msg('탭 공유가 취소되었어요. 다시 누르고 "이 탭"을 골라 주세요.');return}
+  if(!stream.getAudioTracks().length){stream.getTracks().forEach(t=>t.stop());msg('소리가 공유되지 않았어요. 공유 창에서 "탭 오디오도 공유"를 켜고 다시 해 주세요.');return}
+  msg('');stopCount();
+  const rate=+$('#anaRate').value,sr=ac.sampleRate,ds=sr>=44100?2:1;
+  const src=ac.createMediaStreamSource(stream),sp=ac.createScriptProcessor(4096,2,1),g=ac.createGain();g.gain.value=0;
+  REC={chunks:[],pairs:[],n:0,lastV:-1,sr:sr/ds,rate,stream,src,sp,g,peak:0};
+  sp.onaudioprocess=e=>{
+    const ib=e.inputBuffer,c0=ib.getChannelData(0),c1=ib.numberOfChannels>1?ib.getChannelData(1):c0,m=(c0.length/ds)|0,out=new Float32Array(m);
+    for(let i=0;i<m;i++){let s=0;for(let d=0;d<ds;d++)s+=c0[i*ds+d]+c1[i*ds+d];out[i]=s/(2*ds);const a=Math.abs(out[i]);if(a>REC.peak)REC.peak=a}
+    REC.chunks.push(out);REC.n+=m;
+    if(P.getPlayerState()===1){const v=P.getCurrentTime();if(v!==REC.lastV){REC.pairs.push([REC.n,v]);REC.lastV=v}}
+  };
+  src.connect(sp);sp.connect(g);g.connect(ac.destination);
+  stream.getTracks().forEach(t=>t.addEventListener('ended',()=>{if(analyzing)endRec(true)}));
+  analyzing=true;userRate=P.getPlaybackRate();
+  P.setPlaybackRate(rate);P.seekTo(0,true);P.playVideo();
+  $('#anaProg').hidden=false;$('#anaBtn').disabled=true;
+}
+function recTick(){
+  const t=P.getCurrentTime(),st=P.getPlayerState(),d=dur||P.getDuration()||1;show(t);
+  $('#anaBarFill').style.width=Math.min(100,t/d*100).toFixed(1)+'%';
+  $('#anaTxt').textContent=st===1?'듣는 중… '+mmss(t)+' / '+mmss(d)+(REC&&REC.peak<1e-4&&t>3?' (소리가 들어오지 않아요)':''):st===3?'버퍼링 중…':'재생을 기다리는 중… (광고가 나오면 끝날 때까지 기다려 주세요)';
+  if(st===0||(dur&&t>=dur-.4))endRec(true);
+}
+function endRec(run){
+  if(!REC)return;analyzing=false;
+  const R=REC;REC=null;
+  try{R.sp.disconnect();R.src.disconnect();R.g.disconnect()}catch(e){}
+  R.stream.getTracks().forEach(t=>t.stop());
+  P.pauseVideo();P.setPlaybackRate(userRate);
+  $('#anaBtn').disabled=false;
+  if(!run){$('#anaProg').hidden=true;return}
+  const vEnd=R.pairs.length?R.pairs[R.pairs.length-1][1]:0;
+  if(R.peak<1e-4){$('#anaProg').hidden=true;msg('탭 소리가 들어오지 않았어요. 공유 창에서 "탭 오디오도 공유"가 켜져 있는지 확인해 주세요.');return}
+  if(vEnd<12){$('#anaProg').hidden=true;msg('분석하려면 적어도 12초 이상 들어야 해요. 조금 더 길게 들려준 뒤 "여기까지 분석"을 눌러 주세요.');return}
+  $('#anaTxt').textContent='박을 계산하는 중…';$('#anaBarFill').style.width='100%';
+  setTimeout(()=>{
+    try{
+      const x=new Float32Array(R.n);let o=0;for(const c of R.chunks){x.set(c,o);o+=c.length}
+      ANA=analyzeAudio(x,R.sr,R.pairs,R.rate);
+      let N=S.beats;
+      if(N===3||N===4){const s3=placeBars(ANA,3).contrast,s4=placeBars(ANA,4).contrast;N=s3>s4*1.25?3:4}
+      const pl=placeBars(ANA,N);
+      S.ana={bpm:ANA.bpm,beats:N,score:ANA.score,drift:ANA.drift,conf:pl.conf,until:vEnd,rate:R.rate};
+      setTempo({bpm:Math.round(ANA.bpm*100)/100,beats:N,offset:pl.offset});
+      S.a=S.b=null;paintSel();save();showAna();
+      P.seekTo(Math.max(0,pl.offset-.5),true);
+      msg('');
+    }catch(e){console.error(e);msg('분석에 실패했어요. 박이 뚜렷한 부분이 들어가도록 다시 해 보거나, BPM을 직접 넣어 주세요.')}
+    $('#anaProg').hidden=true;
+  },30);
+}
+$('#anaBtn').onclick=startAnalysis;
+$('#anaStop').onclick=()=>endRec(true);
+$('#anaCancel').onclick=()=>endRec(false);
+
+/* ---------- 자동 분석: 박 찾기 ---------- */
+function fft(re,im){
+  const n=re.length;
+  for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+  for(let len=2;len<=n;len<<=1){const ang=-2*Math.PI/len,wr=Math.cos(ang),wi=Math.sin(ang),h=len>>1;
+    for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<h;k++){const a=i+k,b=a+h,xr=re[b]*cr-im[b]*ci,xi=re[b]*ci+im[b]*cr;re[b]=re[a]-xr;im[b]=im[a]-xi;re[a]+=xr;im[a]+=xi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t}}}
+}
+function analyzeAudio(x,sr,pairs,rate){
+  // 1) 오디오 샘플 → 영상 시간 (버퍼링으로 끊긴 곳은 구간을 나눔)
+  const k=rate/sr,groups=[];let cur=[pairs[0]],a0=pairs[0][1]-pairs[0][0]*k;
+  for(let i=1;i<pairs.length;i++){const [si,v]=pairs[i],a=v-si*k;if(Math.abs(a-a0)>.4){groups.push(cur);cur=[];a0=a}cur.push(pairs[i])}
+  groups.push(cur);
+  // 플레이어가 알려주는 시간은 조금 늦게 갱신되므로(실제보다 작게 나옴) 위쪽 값을 씀
+  const seg=groups.filter(s=>s.length>=4).map(s=>{const d=s.map(([si,v])=>v-si*k).sort((a,b)=>a-b);return{lo:s[0][0]-8192,hi:s[s.length-1][0],a:d[Math.floor(d.length*.9)]}});
+  if(!seg.length)throw new Error('no mapping');
+  const mapT=si=>{for(const g of seg)if(si>=g.lo&&si<=g.hi)return g.a+si*k;return null};
+  let tEnd=0;for(const g of seg)tEnd=Math.max(tEnd,g.a+g.hi*k);
+  // 2) 스펙트럼 변화량(온셋), 저음(킥) 변화량, 화성 밴드
+  const N=512,H=Math.max(24,Math.round(sr*.005/rate)),G=Math.ceil(tEnd*100)+3,NB=24;
+  const win=new Float32Array(N);for(let i=0;i<N;i++)win[i]=.5-.5*Math.cos(2*Math.PI*i/N);
+  const binHz=sr/N,kMax=Math.min(N/2-1,Math.floor(11000/binHz)),kLo=Math.max(1,Math.floor(150/binHz)),kMid=Math.floor(500/binHz);
+  const bandOf=new Int8Array(N/2).fill(-1);for(let b=1;b<N/2;b++){const f=b*binHz;if(f>=150&&f<4000)bandOf[b]=Math.min(NB-1,Math.floor(Math.log(f/150)/Math.log(4000/150)*NB))}
+  const E=new Float32Array(G),L=new Float32Array(G),D=new Float32Array(G),En=new Float32Array(G),C=new Uint16Array(G),Bd=new Float32Array(G*NB);
+  const re=new Float32Array(N),im=new Float32Array(N),prev=new Float32Array(N/2);
+  for(let p=0;p+N<=x.length;p+=H){
+    const vt=mapT(p+N/2);if(vt==null||vt<0)continue;const gi=Math.round(vt*100);if(gi>=G)continue;
+    for(let i=0;i<N;i++){re[i]=x[p+i]*win[i];im[i]=0}fft(re,im);
+    let fl=0,ll=0,dl=0,en=0;
+    for(let b=1;b<=kMax;b++){const m2=re[b]*re[b]+im[b]*im[b],lm=Math.log(1+100*Math.sqrt(m2)),d=lm-prev[b];prev[b]=lm;if(d>0){fl+=d;if(b<=kLo)ll+=d;if(b<=kMid)dl+=d}en+=m2;const bb=bandOf[b];if(bb>=0)Bd[gi*NB+bb]+=m2}
+    E[gi]+=fl;L[gi]+=ll;D[gi]+=dl;En[gi]+=en;C[gi]++;
+  }
+  let i0=-1,i1=-1,last=-1;
+  for(let i=0;i<G;i++)if(C[i]){E[i]/=C[i];L[i]/=C[i];D[i]/=C[i];En[i]/=C[i];for(let b=0;b<NB;b++)Bd[i*NB+b]/=C[i];
+    if(i0<0)i0=i;i1=i;
+    if(last>=0&&i-last>1&&i-last<=6)for(let j=last+1;j<i;j++){const f=(j-last)/(i-last);E[j]=E[last]+(E[i]-E[last])*f;D[j]=D[last]+(D[i]-D[last])*f;L[j]=L[last]+(L[i]-L[last])*f;En[j]=En[last]+(En[i]-En[last])*f}
+    last=i}
+  if(i1-i0<1000)throw new Error('too short');
+  const hp=A=>{const ps=new Float64Array(G+1);for(let i=0;i<G;i++)ps[i+1]=ps[i]+A[i];const o=new Float32Array(G);let s=0;
+    for(let i=0;i<G;i++){const a=Math.max(0,i-20),b=Math.min(G,i+21),m=(ps[b]-ps[a])/(b-a);o[i]=Math.max(0,A[i]-m);s+=o[i]}
+    s/=G;if(s>0)for(let i=0;i<G;i++)o[i]/=s;return o};
+  const Ep=hp(E),Lp=hp(L),Dp=hp(D);
+  // 3) 템포 후보: 자기상관 + 120BPM 근처 선호
+  const acf=new Float64Array(202);
+  for(let l=20;l<=201;l++){let s=0;for(let i=i0;i+l<=i1;i++)s+=Ep[i]*Ep[i+l];acf[l]=s/Math.max(1,i1-i0-l)}
+  let best=-1,bl=50;
+  for(let l=30;l<=100;l++){const bpm=6000/l,pr=Math.exp(-.5*(Math.log2(bpm/120)/.8)**2),sc=pr*(acf[l]+.5*acf[Math.min(201,2*l)]);if(sc>best){best=sc;bl=l}}
+  const y0=acf[bl-1],y1=acf[bl],y2=acf[bl+1],den=y0-2*y1+y2,dl=den?Math.max(-.5,Math.min(.5,.5*(y0-y2)/den)):0;
+  const bpm0=6000/(bl+dl);
+  // 4) 곡 전체에 박 격자를 겹쳐 가장 잘 맞는 BPM과 박 위치 찾기
+  const fold=(bpm,a,b)=>{const P=6000/bpm,nb=72,h=new Float64Array(nb);
+    for(let i=a;i<b;i++){const v=Ep[i];if(v)h[Math.floor((i/P%1)*nb)%nb]+=v}
+    const s=new Float64Array(nb);let m=-1,bi=0,sum=0;
+    for(let q=0;q<nb;q++){s[q]=h[(q-1+nb)%nb]+2*h[q]+h[(q+1)%nb];sum+=s[q];if(s[q]>m){m=s[q];bi=q}}
+    const a0=s[(bi-1+nb)%nb],a2=s[(bi+1)%nb],dd=a0-2*m+a2,d=dd?Math.max(-.5,Math.min(.5,.5*(a0-a2)/dd)):0;
+    return{score:m/(sum/nb||1),phase:((bi+.5+d)/nb)*P/100}};
+  let bb=null;
+  for(let f=.97;f<=1.0301;f+=.001){const r=fold(bpm0*f,i0,i1);if(!bb||r.score>bb.score)bb={...r,bpm:bpm0*f}}
+  const b1=bb.bpm;for(let d=-.06;d<=.0601;d+=.004){const r=fold(b1+d,i0,i1);if(r.score>bb.score)bb={...r,bpm:b1+d}}
+  // 박 단위(배/반) 고르기: 박이 강-약으로 번갈아 나오면 절반, 박 사이도 박만큼 세면 두 배
+  const pk=(t)=>{const c=Math.round(t*100);let m=0;for(let i=c-3;i<=c+3;i++)if(i>=0&&i<G&&Dp[i]>m)m=Dp[i];return m};
+  const level=(bpm,ph)=>{const P=60/bpm,v=[],m=[];for(let q=Math.ceil((i0/100-ph)/P)+1;ph+(q+1)*P<i1/100;q++){v.push([q,pk(ph+q*P)]);m.push(pk(ph+(q+.5)*P))}
+    const srt=v.map(x=>x[1]).sort((a,b)=>a-b),thr=.25*(srt[Math.floor(srt.length*.9)]||0);let fe=0,ne=0,fo=0,no=0,beat=0,md=0;
+    for(const [q,x] of v){beat+=x;if(q%2){no++;if(x>=thr)fo++}else{ne++;if(x>=thr)fe++}}for(const x of m)md+=x;
+    return{fe:fe/(ne||1),fo:fo/(no||1),mid:md/(beat||1),beat}};
+  const near=bpm=>{let r=null;for(let d=-.004;d<=.00401;d+=.0005){const q=fold(bpm*(1+d),i0,i1);if(!r||q.score>r.score)r={...q,bpm:bpm*(1+d)}}return r};
+  {const s=level(bb.bpm,bb.phase);
+    if(Math.min(s.fe,s.fo)<.55&&bb.bpm/2>=55){const r=near(bb.bpm/2),P2=60/r.bpm;bb={...r,phase:level(r.bpm,r.phase+P2/2).beat>level(r.bpm,r.phase).beat?r.phase+P2/2:r.phase}}
+    else if(s.mid>.8&&bb.bpm*2<=190)bb=near(bb.bpm*2);}
+  const Pb=60/bb.bpm,ph=bb.phase;
+  // 5) 박마다 킥·전체 세기·화성 변화
+  const peak=(A,t)=>{const c=Math.round(t*100);let m=0;for(let i=c-3;i<=c+3;i++)if(i>=0&&i<G&&A[i]>m)m=A[i];return m};
+  const vec=(t0,t1)=>{const v=new Float64Array(NB);let n=0;for(let i=Math.max(0,Math.round(t0*100));i<Math.min(G,Math.round(t1*100));i++)if(C[i]){n++;for(let b=0;b<NB;b++)v[b]+=Bd[i*NB+b]}
+    if(!n)return null;let m=0;for(let b=0;b<NB;b++){v[b]=Math.log(1e-9+v[b]/n);m+=v[b]}m/=NB;for(let b=0;b<NB;b++)v[b]-=m;return v};
+  const corr=(a,b)=>{let s=0,na=0,nb=0;for(let i=0;i<a.length;i++){s+=a[i]*b[i];na+=a[i]*a[i];nb+=b[i]*b[i]}return s/Math.sqrt(na*nb||1)};
+  const kA=Math.ceil((i0/100-ph)/Pb)+1,kB=Math.floor((i1/100-ph)/Pb)-1,beats=[];let pv=null;
+  for(let kk=kA;kk<=kB;kk++){const t=ph+kk*Pb,v=vec(t,t+Pb);beats.push({k:kk,t,kick:peak(Lp,t),full:peak(Ep,t),nov:pv&&v?1-corr(pv,v):0});pv=v}
+  const z=key=>{const a=beats.map(b=>b[key]),m=a.reduce((s,v)=>s+v,0)/a.length,sd=Math.sqrt(a.reduce((s,v)=>s+(v-m)**2,0)/a.length)||1;beats.forEach(b=>b['z'+key]=(b[key]-m)/sd)};
+  z('kick');z('full');z('nov');
+  beats.forEach(b=>b.combo=b.zkick+b.znov+.5*b.zfull);
+  const fulls=beats.map(b=>b.full).sort((a,b)=>a-b),med=fulls[fulls.length>>1]||0;
+  // 6) 템포가 곡 중간에 흔들리는지 확인
+  let drift=0;
+  for(let a=i0;a+2000<=i1;a+=2000){const r=fold(bb.bpm,a,a+2000);if(r.score<1.4)continue;const d=((r.phase-ph)%Pb+Pb*1.5)%Pb-Pb/2;drift=Math.max(drift,Math.abs(d))}
+  return{bpm:bb.bpm,Pb,ph,beats,med,score:bb.score,drift};
+}
+function placeBars(A,N){
+  const m=new Array(N).fill(0),c=new Array(N).fill(0);
+  for(const b of A.beats){const j=((b.k%N)+N)%N;m[j]+=b.combo;c[j]++}
+  for(let j=0;j<N;j++)m[j]/=c[j]||1;
+  let j=0;for(let q=1;q<N;q++)if(m[q]>m[j])j=q;
+  const others=m.filter((_,q)=>q!==j),second=Math.max(...others),avg=others.reduce((s,v)=>s+v,0)/others.length;
+  // 음악(박)이 또렷하게 시작되는 첫 마디를 1마디로
+  let start=null;const bs=A.beats;
+  for(let q=0;q<bs.length;q++){if(((bs[q].k-j)%N+N)%N)continue;const w=bs.slice(q,q+2*N);if(w.length<N)break;
+    if(w.reduce((s,b)=>s+b.full,0)/w.length>=.6*A.med){start=bs[q].t;break}}
+  const barLen=A.Pb*N;
+  if(start==null)start=A.ph+j*A.Pb;
+  while(start<0)start+=barLen;
+  return{offset:Math.round(start*1000)/1000,conf:m[j]-second,contrast:m[j]-avg};
+}
+function showAna(){
+  const box=$('#anaRes'),a=S.ana;if(!a){box.hidden=true;return}box.hidden=false;
+  const q=a.score>=2.4?'박이 또렷해요':a.score>=1.6?'보통':'박이 약해요 — 메트로놈으로 꼭 확인';
+  const dq=a.conf>=.6?'':'<br>1마디 첫 박이 확실하지 않아요. 메트로놈의 높은 소리가 1박에 오는지 확인하고, 어긋나면 ◀ ▶로 옮기세요.';
+  const dr=a.drift>.07?'<br>곡 중간에 템포가 조금 흔들려요(최대 '+Math.round(a.drift*1000)+'ms). 뒤쪽에서 어긋나면 그 지점에서 "지금 = 가까운 마디 첫 박"을 누르세요.':'';
+  box.innerHTML='<div class="big">'+(+S.bpm.toFixed(2))+' BPM · '+S.beats+'박 · 1마디 '+fmt(S.offset)+'</div>'+
+    '<div class="mut">분석 '+mmss(a.until)+'까지 · '+q+dq+dr+'</div>'+
+    '<div class="row" style="margin-top:8px"><button data-x="half">BPM ÷2</button><button data-x="dbl">BPM ×2</button><button data-x="prev">첫 박 ◀ 1박</button><button data-x="next">1박 ▶</button><button data-x="check" class="on">메트로놈으로 확인</button><button data-x="again">다시 분석</button></div>';
+}
+$('#anaRes').addEventListener('click',e=>{
+  const b=e.target.closest('[data-x]');if(!b)return;const x=b.dataset.x;
+  if(x==='half')setTempo({bpm:S.bpm/2});
+  else if(x==='dbl')setTempo({bpm:S.bpm*2});
+  else if(x==='prev'){let o=S.offset-spb();if(o<0)o+=bd();setTempo({offset:o})}
+  else if(x==='next')setTempo({offset:S.offset+spb()});
+  else if(x==='again'){startAnalysis();return}
+  else if(x==='check'){audio();if(!click)$('#clickBtn').click();S.a=S.b=null;paintSel();P.seekTo(Math.max(0,S.offset-1),true);P.playVideo();return}
+  showAna();
+});
 
 /* ---------- 저장 구간 ---------- */
 function renderSecs(){
