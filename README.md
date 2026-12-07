@@ -8,3 +8,5 @@
 - 자동 속도 올리기, 구간 저장(브라우저)
 
 사용: https://klimbim12.github.io/bar-looper/
+
+버전 기록은 [CHANGELOG.md](CHANGELOG.md)를 보세요.
