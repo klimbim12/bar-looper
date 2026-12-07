@@ -38,7 +38,7 @@ header form{flex:1 1 420px;display:flex;gap:8px}header form input{flex:1}
 #msg{margin:0 0 12px;padding:10px 14px;border-radius:10px;background:var(--selbg);display:none}
 </style>
 <header>
-  <h1>마디 루퍼 <span class="mut" style="font-size:13px;font-weight:500">v1.2 · 2026-12-07</span></h1>
+  <h1>마디 루퍼 <span class="mut" style="font-size:13px;font-weight:500">v1.3 · 2026-12-07</span></h1>
   <form id="urlForm"><input id="url" type="text" placeholder="YouTube 주소를 붙여넣으세요" aria-label="YouTube 주소"><button class="on" type="submit">불러오기</button></form>
 </header>
 <p id="msg"></p>
@@ -59,6 +59,8 @@ header form{flex:1 1 420px;display:flex;gap:8px}header form input{flex:1}
 .count{position:absolute;inset:0;display:none;place-items:center;font-size:120px;font-weight:800;color:#fff;background:rgba(0,0,0,.45);pointer-events:none}
 .transport{margin-top:12px}
 #play{min-width:110px;font-weight:700}
+#abBtn{font-weight:700}#abBtn.wait{background:var(--now);border-color:var(--now);color:#fff;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.6}}
 .speed{display:flex;gap:8px;align-items:center;flex:1 1 260px}.speed input{flex:1}
 #rateVal{min-width:4.5ch;font-weight:700;text-align:right}
 @media(max-width:600px){.board{grid-template-columns:auto minmax(0,1fr)}.meta{grid-column:1/-1;text-align:left;display:flex;gap:16px}}
@@ -73,6 +75,7 @@ header form{flex:1 1 420px;display:flex;gap:8px}header form input{flex:1}
   </div>
   <div class="row transport">
     <button id="play" class="on">▶ 재생</button>
+    <button id="abBtn" class="ab" title="A — 한 번: A 지점, 두 번: B 지점, 세 번: 해제">A-B 루프</button>
     <button id="loopBtn" class="on" title="L">구간 반복</button>
     <button id="clickBtn" title="M">메트로놈</button>
     <div class="speed"><span class="mut">속도</span><input id="rate" type="range" min="0.25" max="2" step="0.05" value="1" aria-label="재생 속도"><span id="rateVal">1.00×</span></div>
@@ -139,7 +142,7 @@ kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;paddi
   </div>
 
   <details class="card"><summary>단축키</summary>
-    <p class="mut" style="margin:8px 0 0"><kbd>Space</kbd> 재생/정지 · <kbd>←</kbd><kbd>→</kbd> 구간을 앞뒤로 · <kbd>Shift</kbd>+클릭 범위 선택 · <kbd>T</kbd> 탭 템포 · <kbd>L</kbd> 반복 · <kbd>M</kbd> 메트로놈 · <kbd>[</kbd><kbd>]</kbd> 속도 ∓0.05 · <kbd>Esc</kbd> 선택 해제</p>
+    <p class="mut" style="margin:8px 0 0"><kbd>Space</kbd> 재생/정지 · <kbd>←</kbd><kbd>→</kbd> 구간을 앞뒤로 · <kbd>Shift</kbd>+클릭 범위 선택 · <kbd>A</kbd> A-B 루프 · <kbd>T</kbd> 탭 템포 · <kbd>L</kbd> 반복 · <kbd>M</kbd> 메트로놈 · <kbd>[</kbd><kbd>]</kbd> 속도 ∓0.05 · <kbd>Esc</kbd> 선택 해제</p>
   </details>
  </aside>
 </div>
@@ -207,7 +210,7 @@ function makePlayer(id){
 function load(id){
   msg('');S.vid=id;dur=0;loops=0;$('#loopN').textContent=0;
   const saved=store.get('bl:v:'+id)||{};
-  if(analyzing)endRec(false);ANA=null;
+  if(analyzing)endRec(false);ANA=null;AB=null;paintAB();
   Object.assign(S,{bpm:120,beats:4,offset:0,a:null,b:null,sections:[],unit:4,ana:null,divided:false},saved);if(saved.divided==null&&saved.ana)S.divided=true;
   syncInputs();renderGrid();renderSecs();showAna();
   if(!S.ana)msg('영상을 불러왔어요. "마디 나누기"를 누르면 BPM과 첫 박을 찾아 마디와 시간이 자동으로 나뉘어요.');
@@ -217,14 +220,16 @@ function afterLoad(){setTimeout(()=>{dur=P.getDuration()||0;renderGrid()},400)}
 $('#urlForm').addEventListener('submit',e=>{e.preventDefault();const id=parseId($('#url').value);if(!id){msg('YouTube 주소에서 영상 ID를 찾지 못했어요.');return}store.set('bl:last',$('#url').value.trim());load(id)});
 
 /* ---------- 구간 ---------- */
-function range(){if(S.a==null)return null;const lo=Math.min(S.a,S.b),hi=Math.max(S.a,S.b);return[Math.max(0,bs(lo)),bs(hi+1),lo,hi]}
+let AB=null;
+function range(){if(AB)return AB.b==null?null:[AB.a,AB.b,null,null];if(S.a==null)return null;const lo=Math.min(S.a,S.b),hi=Math.max(S.a,S.b);return[Math.max(0,bs(lo)),bs(hi+1),lo,hi]}
 function select(a,b){
-  S.a=a;S.b=b;loops=0;$('#loopN').textContent=0;lastBeat=null;paintSel();save();
+  AB=null;paintAB();S.a=a;S.b=b;loops=0;$('#loopN').textContent=0;lastBeat=null;paintSel();save();
   const r=range();if(r&&ready&&P.getPlayerState()===1){const t=P.getCurrentTime();if(t<r[0]-.05||t>=r[1])P.seekTo(r[0],true)}
 }
 function paintSel(){
   const r=range();
-  $$('.bar').forEach(el=>{const a=+el.dataset.a,b=+el.dataset.b;el.classList.toggle('in',!!r&&b>=r[2]&&a<=r[3])});
+  $$('.bar').forEach(el=>{const a=+el.dataset.a,b=+el.dataset.b;el.classList.toggle('in',!!r&&r[2]!=null&&b>=r[2]&&a<=r[3])});
+  if(AB){$('#rangeTxt').textContent=AB.b==null?'A 지점 '+fmt(AB.a)+' · 끝낼 곳에서 B를 누르세요':'A-B 반복 · '+fmt(AB.a)+' → '+fmt(AB.b)+' ('+(AB.b-AB.a).toFixed(1)+'초)';return}
   $('#rangeTxt').textContent=r?(r[2]===r[3]?r[2]+'마디':r[2]+'–'+r[3]+'마디 ('+(r[3]-r[2]+1)+'마디)')+' · '+fmt(r[0])+' → '+fmt(r[1]):'반복 구간 없음 · 아래 마디를 눌러 고르세요';
 }
 function renderGrid(){
@@ -234,7 +239,7 @@ function renderGrid(){
   if(!S.divided)return empty('<p class="mut">아직 마디를 나누지 않았어요.</p><button class="on" data-div="auto">마디 나누기</button><p class="mut" style="margin:0">영상 소리로 BPM과 첫 박을 찾아 자동으로 나눕니다.</p>');
   if(!dur)return empty('<p class="mut">영상 길이를 읽는 중… 재생을 한 번 누르면 바로 나뉩니다.</p>');
   const U=S.unit,nMin=1-Math.floor(S.offset/bd()+1e-9),nMax=Math.min(Math.ceil((dur-S.offset)/bd()-1e-6),3000);
-  const secStarts=S.sections.map(s=>Math.min(s.a,s.b));
+  const secStarts=S.sections.filter(s=>s.ta==null).map(s=>Math.min(s.a,s.b));
   const card=(a,b,label)=>'<button class="bar'+(a<1?' pick':'')+(secStarts.some(n=>n>=a&&n<=b)?' sec':'')+'" data-a="'+a+'" data-b="'+b+'"><b>'+label+'</b><span>'+mmss(Math.max(0,bs(a)))+'–'+mmss(Math.min(dur,bs(b+1)))+'</span><i></i></button>';
   let h='';
   if(nMin<1&&S.offset>.3)h+=card(nMin,0,'시작 전');
@@ -255,9 +260,21 @@ bars.addEventListener('pointerover',e=>{if(!dragging)return;const el=e.target.cl
 window.addEventListener('pointerup',()=>{if(dragging){dragging=false;select(S.a,S.b)}});
 const setUnit=d=>{const i=Math.max(0,Math.min(UNITS.length-1,UNITS.indexOf(S.unit)+d));S.unit=UNITS[i];save();renderGrid()};
 $('#uMinus').onclick=()=>setUnit(-1);$('#uPlus').onclick=()=>setUnit(1);
-$('#clearSel').onclick=()=>{S.a=S.b=null;paintSel();save()};
+$('#clearSel').onclick=()=>{AB=null;paintAB();S.a=S.b=null;paintSel();save()};
+function paintAB(){const b=$('#abBtn');b.classList.toggle('wait',!!AB&&AB.b==null);b.classList.toggle('on',!!AB&&AB.b!=null);
+  b.textContent=!AB?'A-B 루프':AB.b==null?'B 지정':'A-B 해제'}
+function abPress(){
+  if(!ready){msg('먼저 영상을 불러와 주세요.');return}
+  const t=P.getCurrentTime();
+  if(!AB){AB={a:t,b:null};S.a=S.b=null}
+  else if(AB.b==null){let a=AB.a,b=t;if(b<a)[a,b]=[b,a];if(b-a<.3){msg('A와 B가 너무 가까워요. 조금 더 뒤에서 B를 눌러 주세요.');return}
+    msg('');AB={a,b};loops=0;$('#loopN').textContent=0;lastBeat=null;if(P.getPlayerState()===1||counting)startAt(a)}
+  else AB=null;
+  paintAB();paintSel();
+}
+$('#abBtn').onclick=abPress;
 $('#rangeBtn').onclick=e=>{rangeMode=!rangeMode;e.currentTarget.classList.toggle('on',rangeMode)};
-function shiftSel(d){const r=range();if(!r)return;const len=r[3]-r[2]+1;select(r[2]+d*len,r[3]+d*len)}
+function shiftSel(d){const r=range();if(!r||r[2]==null)return;const len=r[3]-r[2]+1;select(r[2]+d*len,r[3]+d*len)}
 
 /* ---------- 재생 루프 ---------- */
 function countN(){const v=$('#countIn').value;return v==='bar'?S.beats:v==='bar2'?S.beats*2:+v}
@@ -535,13 +552,14 @@ $('#anaRes').addEventListener('click',e=>{
 
 /* ---------- 저장 구간 ---------- */
 function renderSecs(){
-  $('#secList').innerHTML=S.sections.map((s,i)=>'<li><button data-i="'+i+'">'+esc(s.name)+' <span class="mut">'+(s.a===s.b?s.a:s.a+'–'+s.b)+'마디</span></button><button class="x" data-del="'+i+'" aria-label="삭제">✕</button></li>').join('');
+  $('#secList').innerHTML=S.sections.map((s,i)=>'<li><button data-i="'+i+'">'+esc(s.name)+' <span class="mut">'+(s.ta!=null?'A-B '+fmt(s.ta)+'–'+fmt(s.tb):(s.a===s.b?s.a:s.a+'–'+s.b)+'마디')+'</span></button><button class="x" data-del="'+i+'" aria-label="삭제">✕</button></li>').join('');
   $('#secEmpty').style.display=S.sections.length?'none':'block';
 }
-$('#secForm').addEventListener('submit',e=>{e.preventDefault();const r=range();if(!r){msg('먼저 마디를 골라 주세요.');return}
-  S.sections.push({name:$('#secName').value.trim()||(r[2]+'–'+r[3]+'마디'),a:r[2],b:r[3]});$('#secName').value='';save();renderSecs();renderGrid()});
+$('#secForm').addEventListener('submit',e=>{e.preventDefault();const r=range();if(!r){msg('먼저 마디를 고르거나 A-B 구간을 만들어 주세요.');return}
+  const nm=$('#secName').value.trim();
+  S.sections.push(r[2]==null?{name:nm||('A-B '+fmt(r[0])),ta:r[0],tb:r[1]}:{name:nm||(r[2]+'–'+r[3]+'마디'),a:r[2],b:r[3]});$('#secName').value='';save();renderSecs();renderGrid()});
 $('#secList').addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(d){S.sections.splice(+d.dataset.del,1);save();renderSecs();renderGrid();return}
-  const b=e.target.closest('[data-i]');if(b){const s=S.sections[+b.dataset.i];select(s.a,s.b)}});
+  const b=e.target.closest('[data-i]');if(b){const s=S.sections[+b.dataset.i];if(s.ta!=null){S.a=S.b=null;AB={a:s.ta,b:s.tb};loops=0;paintAB();paintSel();if(ready)startAt(s.ta)}else select(s.a,s.b)}});
 
 /* ---------- 단축키 ---------- */
 document.addEventListener('keydown',e=>{
@@ -549,7 +567,7 @@ document.addEventListener('keydown',e=>{
   const k=e.key;
   if(k===' '){e.preventDefault();togglePlay()}
   else if(k==='ArrowLeft'){e.preventDefault();shiftSel(-1)}else if(k==='ArrowRight'){e.preventDefault();shiftSel(1)}
-  else if(k==='t'||k==='T')tap();else if(k==='l'||k==='L')$('#loopBtn').click();else if(k==='m'||k==='M')$('#clickBtn').click();
+  else if(k==='a'||k==='A')abPress();else if(k==='t'||k==='T')tap();else if(k==='l'||k==='L')$('#loopBtn').click();else if(k==='m'||k==='M')$('#clickBtn').click();
   else if(k==='[')setRate(+$('#rate').value-.05);else if(k===']')setRate(+$('#rate').value+.05);
   else if(k==='Escape')$('#clearSel').click();
 });
