@@ -38,7 +38,7 @@ header form{flex:1 1 420px;display:flex;gap:8px}header form input{flex:1}
 #msg{margin:0 0 12px;padding:10px 14px;border-radius:10px;background:var(--selbg);display:none}
 </style>
 <header>
-  <h1>마디 루퍼 <span class="mut" style="font-size:13px;font-weight:500">v1.3 · 2026-12-07</span></h1>
+  <h1>마디 루퍼 <span class="mut" style="font-size:13px;font-weight:500">v1.4 · 2026-12-08</span></h1>
   <form id="urlForm"><input id="url" type="text" placeholder="YouTube 주소를 붙여넣으세요" aria-label="YouTube 주소"><button class="on" type="submit">불러오기</button></form>
 </header>
 <p id="msg"></p>
@@ -98,9 +98,17 @@ details summary{cursor:pointer;font-size:14px;color:var(--mut)}
 #anaRes{margin-top:12px;padding:12px;border-radius:12px;background:var(--selbg)}
 #anaRes .big{font-size:24px;font-weight:800;letter-spacing:-.02em}
 #anaRes .row button{min-height:36px;font-size:14px}
+#pjList{max-height:240px;overflow-y:auto}#pjList li button:first-child{display:grid;gap:0;padding:6px 12px}#pjList li.cur button:first-child{border-color:var(--sel)}
+#pjList .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;font:12px Pretendard,sans-serif}
 </style>
  <aside class="side">
+  <div class="card">
+    <h2>프로젝트</h2>
+    <div class="row"><button id="pjSave" class="on">이 곡 저장</button><button id="pjSaveAll">전체 저장</button><button id="pjOpen">불러오기</button><input id="pjFile" type="file" accept=".json,application/json" hidden></div>
+    <p class="mut" style="margin:8px 0 0">BPM·첫 박·마디 단위·저장한 구간을 .json 파일로 내려받고, 다른 컴퓨터나 브라우저에서 불러올 수 있어요. 작업 내용은 이 브라우저에도 자동으로 저장돼요.</p>
+    <ul class="list" id="pjList"></ul>
+  </div>
   <div class="card">
     <h2>마디 나누기</h2>
     <div class="row"><button id="anaBtn" class="on">마디 나누기 (자동)</button><select id="anaRate" aria-label="분석 재생 속도"><option value="1">1× 가장 정확</option><option value="1.5" selected>1.5× 보통</option><option value="2">2× 빠름</option></select></div>
@@ -190,7 +198,8 @@ const fmt=t=>{t=Math.max(0,t);const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<
 const spb=()=>60/S.bpm, bd=()=>spb()*S.beats, bs=n=>S.offset+(n-1)*bd();
 function msg(t){const m=$('#msg');m.textContent=t||'';m.style.display=t?'block':'none'}
 const mmss=t=>{t=Math.max(0,Math.floor(t+1e-6));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
-function save(){if(S.vid)store.set('bl:v:'+S.vid,{bpm:S.bpm,beats:S.beats,offset:S.offset,a:S.a,b:S.b,sections:S.sections,unit:S.unit,ana:S.ana,divided:S.divided})}
+function proj(){return{bpm:S.bpm,beats:S.beats,offset:S.offset,a:S.a,b:S.b,sections:S.sections,unit:S.unit,ana:S.ana,divided:S.divided,title:S.title||'',savedAt:Date.now()}}
+function save(){if(!S.vid)return;store.set('bl:v:'+S.vid,proj());if(typeof renderProjects==='function')renderProjects()}
 
 /* ---------- 오디오(클릭) ---------- */
 let AC=null;
@@ -211,12 +220,12 @@ function load(id){
   msg('');S.vid=id;dur=0;loops=0;$('#loopN').textContent=0;
   const saved=store.get('bl:v:'+id)||{};
   if(analyzing)endRec(false);ANA=null;AB=null;paintAB();
-  Object.assign(S,{bpm:120,beats:4,offset:0,a:null,b:null,sections:[],unit:4,ana:null,divided:false},saved);if(saved.divided==null&&saved.ana)S.divided=true;
-  syncInputs();renderGrid();renderSecs();showAna();
+  Object.assign(S,{bpm:120,beats:4,offset:0,a:null,b:null,sections:[],unit:4,ana:null,divided:false,title:''},saved);if(saved.divided==null&&saved.ana)S.divided=true;
+  syncInputs();renderGrid();renderSecs();showAna();renderProjects();
   if(!S.ana)msg('영상을 불러왔어요. "마디 나누기"를 누르면 BPM과 첫 박을 찾아 마디와 시간이 자동으로 나뉘어요.');
   if(apiReady)makePlayer(id);else pending=id;
 }
-function afterLoad(){setTimeout(()=>{dur=P.getDuration()||0;renderGrid()},400)}
+function afterLoad(){setTimeout(()=>{dur=P.getDuration()||0;renderGrid()},400);setTimeout(()=>{try{const t=P.getVideoData().title;if(t&&t!==S.title){S.title=t;save()}}catch(e){}},1500)}
 $('#urlForm').addEventListener('submit',e=>{e.preventDefault();const id=parseId($('#url').value);if(!id){msg('YouTube 주소에서 영상 ID를 찾지 못했어요.');return}store.set('bl:last',$('#url').value.trim());load(id)});
 
 /* ---------- 구간 ---------- */
@@ -550,6 +559,44 @@ $('#anaRes').addEventListener('click',e=>{
   showAna();
 });
 
+/* ---------- 프로젝트 저장·불러오기 ---------- */
+function allProjects(){const out=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith('bl:v:')){const d=store.get(k);if(d)out.push({vid:k.slice(5),...d})}}}catch(e){}
+  return out.sort((a,b)=>(b.savedAt||0)-(a.savedAt||0))}
+function renderProjects(){
+  const ps=allProjects();
+  $('#pjList').innerHTML=ps.map(p=>'<li class="'+(p.vid===S.vid?'cur':'')+'"><button data-open="'+esc(p.vid)+'"><span class="t">'+esc(p.title||p.vid)+'</span><span class="mut">'+(+(+p.bpm||0).toFixed(2))+' BPM · '+(p.beats||4)+'박 · 구간 '+((p.sections||[]).length)+'개'+(p.divided?'':' · 마디 안 나눔')+'</span></button><button class="x" data-rm="'+esc(p.vid)+'" aria-label="삭제">✕</button></li>').join('');
+}
+function fileName(t){return ('마디루퍼 '+t).replace(/[^\p{L}\p{N} ._-]/gu,'').replace(/\s+/g,' ').trim().slice(0,80)+'.json'}
+function download(obj,name){
+  const url=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+$('#pjSave').onclick=()=>{if(!S.vid){msg('먼저 영상을 불러와 주세요.');return}save();
+  download({app:'bar-looper',version:1,exportedAt:new Date().toISOString(),projects:[{vid:S.vid,url:'https://www.youtube.com/watch?v='+S.vid,...proj()}]},fileName(S.title||S.vid))};
+$('#pjSaveAll').onclick=()=>{if(S.vid)save();const ps=allProjects();if(!ps.length){msg('저장된 곡이 아직 없어요.');return}
+  const d=new Date(),ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  download({app:'bar-looper',version:1,exportedAt:d.toISOString(),projects:ps.map(p=>({url:'https://www.youtube.com/watch?v='+p.vid,...p}))},fileName('전체 '+ps.length+'곡 '+ds))};
+$('#pjOpen').onclick=()=>$('#pjFile').click();
+$('#pjFile').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  let data;try{data=JSON.parse(await f.text())}catch(err){msg('파일을 읽지 못했어요. 마디 루퍼에서 저장한 .json 파일인지 확인해 주세요.');return}
+  const list=data&&data.app==='bar-looper'&&Array.isArray(data.projects)?data.projects:null;
+  if(!list||!list.length){msg('마디 루퍼 프로젝트 파일이 아니에요.');return}
+  let n=0;
+  for(const p of list){const vid=typeof p.vid==='string'&&/^[\w-]{11}$/.test(p.vid)?p.vid:parseId(String(p.url||''));if(!vid)continue;
+    const keep={bpm:+p.bpm||120,beats:+p.beats||4,offset:+p.offset||0,a:p.a??null,b:p.b??null,sections:Array.isArray(p.sections)?p.sections:[],unit:+p.unit||4,ana:p.ana||null,divided:!!p.divided,title:String(p.title||''),savedAt:+p.savedAt||Date.now()};
+    store.set('bl:v:'+vid,keep);n++;if(list.length===1||vid===S.vid)var openVid=vid}
+  renderProjects();
+  if(openVid){$('#url').value='https://www.youtube.com/watch?v='+openVid;store.set('bl:last',$('#url').value);load(openVid)}
+  msg(n+'곡을 불러왔어요.'+(n>1?' 아래 목록에서 곡을 눌러 여세요.':''));
+};
+$('#pjList').addEventListener('click',e=>{
+  const o=e.target.closest('[data-open]'),r=e.target.closest('[data-rm]');
+  if(r){const vid=r.dataset.rm;const b=r;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='삭제?';setTimeout(()=>{if(b.isConnected){b.dataset.sure='';b.textContent='✕'}},2500);return}
+    try{localStorage.removeItem('bl:v:'+vid)}catch(err){}renderProjects();return}
+  if(o){const vid=o.dataset.open;$('#url').value='https://www.youtube.com/watch?v='+vid;store.set('bl:last',$('#url').value);load(vid)}
+});
+
 /* ---------- 저장 구간 ---------- */
 function renderSecs(){
   $('#secList').innerHTML=S.sections.map((s,i)=>'<li><button data-i="'+i+'">'+esc(s.name)+' <span class="mut">'+(s.ta!=null?'A-B '+fmt(s.ta)+'–'+fmt(s.tb):(s.a===s.b?s.a:s.a+'–'+s.b)+'마디')+'</span></button><button class="x" data-del="'+i+'" aria-label="삭제">✕</button></li>').join('');
@@ -572,7 +619,7 @@ document.addEventListener('keydown',e=>{
   else if(k==='Escape')$('#clearSel').click();
 });
 
-syncInputs();renderGrid();
+syncInputs();renderGrid();renderProjects();
 const last=store.get('bl:last');if(last){$('#url').value=last}
 if(location.protocol==='file:')msg('파일을 직접 열면 YouTube 영상이 재생되지 않을 수 있어요. GitHub Pages에 올리거나 로컬 서버로 열어 주세요.');
 }
