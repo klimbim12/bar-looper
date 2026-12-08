@@ -36,11 +36,12 @@ h1{font-size:22px;margin:0;letter-spacing:-.02em}h2{font-size:15px;margin:0 0 10
 header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:14px}
 header form{flex:1 1 420px;display:flex;gap:8px}header form input{flex:1}
 #cloud{display:flex;gap:8px;align-items:center;font-size:14px}#cloud img{width:32px;height:32px;border-radius:50%}#cloud .st{color:var(--mut)}#cloud .st.err{color:var(--now)}
+#msg a{color:var(--sel);font-weight:700}
 #msg{margin:0 0 12px;padding:10px 14px;border-radius:10px;background:var(--selbg);display:none}
 </style>
 <header>
-  <h1>마디 루퍼 <span class="mut" style="font-size:13px;font-weight:500">v1.6 · 2026-12-08</span></h1>
-  <form id="urlForm"><input id="url" type="text" placeholder="YouTube 주소를 붙여넣으세요" aria-label="YouTube 주소"><button class="on" type="submit">불러오기</button></form>
+  <h1>마디 루퍼 <span class="mut" style="font-size:13px;font-weight:500">v1.7 · 2026-12-08</span></h1>
+  <form id="urlForm"><input id="url" type="text" placeholder="YouTube 주소를 붙여넣으세요" aria-label="YouTube 주소"><button class="on" type="submit">불러오기</button><button type="button" id="lfBtn" title="갖고 있는 mp3·m4a·wav·mp4 파일로 연습">내 파일 열기</button><input id="lfFile" type="file" accept="audio/*,video/*" hidden></form>
   <div id="cloud"></div>
 </header>
 <p id="msg"></p>
@@ -50,6 +51,7 @@ header form{flex:1 1 420px;display:flex;gap:8px}header form input{flex:1}
 @media(max-width:960px){.main{grid-template-columns:minmax(0,1fr)}}
 .video{position:relative;aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden}
 .video>div,.video iframe{position:absolute;inset:0;width:100%;height:100%}
+.video .lv{position:absolute;inset:0;width:100%;height:100%;background:#000}
 .empty{display:grid;place-items:center;color:#9aa0ab;text-align:center;padding:20px}
 .board{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center;margin-top:12px}
 .bigbar{font-size:clamp(40px,7vw,64px);font-weight:800;line-height:1;letter-spacing:-.04em;min-width:2.4ch}
@@ -121,7 +123,7 @@ kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;paddi
   <div class="card">
     <h2>마디 나누기</h2>
     <div class="row"><button id="anaBtn" class="on">마디 나누기 (자동)</button><select id="anaRate" aria-label="분석 재생 속도"><option value="1">1× 가장 정확</option><option value="1.5" selected>1.5× 보통</option><option value="2">2× 빠름</option></select></div>
-    <p class="mut" style="margin:8px 0 0">컴퓨터의 Chrome·Edge에서 됩니다. 공유 창이 뜨면 <b>이 탭</b>을 고르고 <b>탭 오디오도 공유</b>를 켜 주세요. 영상이 처음부터 재생되며 소리로 BPM과 첫 박을 찾아 마디를 나눕니다(녹음·저장하지 않음). BPM을 이미 알면 아래에 넣고 <b>입력한 BPM으로 나누기</b>를 누르세요.</p>
+    <p class="mut" style="margin:8px 0 0">컴퓨터의 Chrome·Edge에서 됩니다. 공유 창이 뜨면 <b>이 탭</b>을 고르고 <b>탭 오디오도 공유</b>를 켜 주세요. 영상이 처음부터 재생되며 소리로 BPM과 첫 박을 찾아 마디를 나눕니다(녹음·저장하지 않음). <b>내 파일</b>로 연 곡은 공유 창 없이 몇 초 만에 분석돼요. BPM을 이미 알면 아래에 넣고 <b>입력한 BPM으로 나누기</b>를 누르세요.</p>
     <div id="anaProg" hidden style="margin-top:10px"><div class="pbar"><i id="anaBarFill"></i></div><div class="row" style="margin-top:8px"><span class="mut" id="anaTxt" style="flex:1"></span><button id="anaStop">여기까지 분석</button><button id="anaCancel">취소</button></div></div>
     <div id="anaRes" hidden></div>
     <h2 style="margin-top:18px">템포와 첫 박</h2>
@@ -200,12 +202,14 @@ const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){retu
 const S={vid:null,bpm:120,beats:4,offset:0,a:null,b:null,sections:[],unit:4,ana:null};
 const UNITS=[1,2,4,8,16];
 let ANA=null,REC=null,analyzing=false,anchor=null;
+let YTP=null,ytReady=false,ytFirst=null,ytWant=null,LV=null,LOCALFILE=null,mode='yt';
 let P=null,ready=false,apiReady=false,pending=null,dur=0,loop=true,click=false,ramp=false,loops=0,counting=false,countTimer=null,lastBeat=null,rangeMode=false,dragging=false,curBar=null;
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=t=>{t=Math.max(0,t);const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(2)};
 const spb=()=>60/S.bpm, bd=()=>spb()*S.beats, bs=n=>S.offset+(n-1)*bd();
 function msg(t){const m=$('#msg');m.textContent=t||'';m.style.display=t?'block':'none'}
+function msgH(h){const m=$('#msg');m.innerHTML=h;m.style.display='block'}
 const mmss=t=>{t=Math.max(0,Math.floor(t+1e-6));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
 function proj(){return{bpm:S.bpm,beats:S.beats,offset:S.offset,a:S.a,b:S.b,sections:S.sections,unit:S.unit,ana:S.ana,divided:S.divided,title:S.title||'',savedAt:Date.now()}}
 function save(){if(!S.vid)return;store.set('bl:v:'+S.vid,proj());if(typeof renderProjects==='function')renderProjects();if(typeof cloudPush==='function')cloudPush(S.vid)}
@@ -220,19 +224,55 @@ window.onYouTubeIframeAPIReady=()=>{apiReady=true;if(pending){makePlayer(pending
 const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag);
 function parseId(s){s=s.trim();const m=s.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);if(m)return m[1];return /^[\w-]{11}$/.test(s)?s:null}
 const ERR={2:'영상 주소가 올바르지 않아요.',5:'이 영상은 브라우저에서 재생할 수 없어요.',100:'영상을 찾을 수 없어요(삭제되었거나 비공개).',101:'영상 주인이 다른 사이트에서 재생을 막아 두었어요.',150:'영상 주인이 다른 사이트에서 재생을 막아 두었어요.',153:'파일을 직접 열면 YouTube가 재생을 막아요. GitHub Pages 같은 웹 주소로 열어 주세요.'};
+function ytError(code){
+  if(code===101||code===150)msgH('이 영상은 주인이 다른 사이트에서 재생하지 못하게 막아 두어서 여기서는 틀 수 없어요. <a href="https://www.youtube.com/watch?v='+esc(S.vid)+'" target="_blank" rel="noopener">YouTube에서 보기 ↗</a><br>같은 곡의 음원·영상 파일이 있으면 위의 <b>내 파일 열기</b>로 마디 반복·자동 분석을 그대로 쓸 수 있어요.');
+  else msg(ERR[code]||('재생 오류 ('+code+')'));
+}
+function useYT(){
+  mode='yt';if(LV){LV.pause();LV.style.display='none'}
+  const f=YTP&&YTP.getIframe?YTP.getIframe():document.getElementById('yt');if(f)f.style.display='';
+}
 function makePlayer(id){
-  if(P&&ready){P.cueVideoById(id);afterLoad();return}
-  P=new YT.Player('yt',{videoId:id,playerVars:{playsinline:1,rel:0,modestbranding:1},
-    events:{onReady:()=>{ready=true;afterLoad()},onStateChange:e=>{$('#play').textContent=e.data===1?'❚❚ 정지':'▶ 재생'},onError:e=>msg(ERR[e.data]||('재생 오류 ('+e.data+')'))}});
+  useYT();ytWant=id;
+  if(YTP&&ytReady){P=YTP;ready=true;YTP.cueVideoById(id);afterLoad();return}
+  ready=false;P=null;if(YTP)return;ytFirst=id;
+  YTP=new YT.Player('yt',{videoId:id,playerVars:{playsinline:1,rel:0,modestbranding:1},
+    events:{onReady:()=>{ytReady=true;if(mode!=='yt')return;P=YTP;ready=true;if(ytWant!==ytFirst)YTP.cueVideoById(ytWant);afterLoad()},
+      onStateChange:e=>{if(mode==='yt')$('#play').textContent=e.data===1?'❚❚ 정지':'▶ 재생'},onError:e=>{if(mode==='yt')ytError(e.data)}}});
+}
+function openState(id){
+  msg('');S.vid=id;dur=0;loops=0;$('#loopN').textContent=0;
+  if(analyzing)endRec(false);ANA=null;AB=null;paintAB();
+  applyState(store.get('bl:v:'+id)||{});
+  if(!S.ana)msg('불러왔어요. "마디 나누기"를 누르면 BPM과 첫 박을 찾아 마디와 시간이 자동으로 나뉘어요.');
 }
 function load(id){
-  msg('');S.vid=id;dur=0;loops=0;$('#loopN').textContent=0;
-  const saved=store.get('bl:v:'+id)||{};
-  if(analyzing)endRec(false);ANA=null;AB=null;paintAB();
-  applyState(saved);
-  if(!S.ana)msg('영상을 불러왔어요. "마디 나누기"를 누르면 BPM과 첫 박을 찾아 마디와 시간이 자동으로 나뉘어요.');
+  openState(id);
   if(apiReady)makePlayer(id);else pending=id;
 }
+/* 내 파일(음원·영상)로 연습 */
+const LP={getCurrentTime:()=>LV.currentTime,seekTo:t=>{LV.currentTime=Math.max(0,t)},playVideo:()=>{LV.play().catch(()=>{})},pauseVideo:()=>LV.pause(),
+  getPlayerState:()=>LV.ended?0:LV.paused?2:(LV.readyState<3?3:1),getPlaybackRate:()=>LV.playbackRate,setPlaybackRate:r=>{LV.playbackRate=r},
+  getDuration:()=>isFinite(LV.duration)?LV.duration:0,getVideoData:()=>({title:LOCALFILE?LOCALFILE.name:''})};
+const fhash=t=>{let h=2166136261;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(16).padStart(8,'0')};
+function loadLocal(file){
+  if(analyzing)endRec(false);
+  mode='local';try{if(YTP&&ytReady)YTP.pauseVideo()}catch(e){}
+  const f=YTP&&YTP.getIframe?YTP.getIframe():document.getElementById('yt');if(f)f.style.display='none';
+  if(!LV){LV=document.createElement('video');LV.className='lv';LV.playsInline=true;LV.controls=true;LV.preservesPitch=true;$('.video').insertBefore(LV,$('#count'));
+    LV.addEventListener('play',()=>{if(mode==='local')$('#play').textContent='❚❚ 정지'});
+    LV.addEventListener('pause',()=>{if(mode==='local')$('#play').textContent='▶ 재생'});
+    LV.addEventListener('loadedmetadata',()=>{if(mode==='local'){dur=LP.getDuration();renderGrid()}});
+    LV.addEventListener('error',()=>{if(mode==='local')msg('이 파일은 브라우저에서 재생할 수 없어요. mp3·m4a·wav·mp4 파일로 해 보세요.')})}
+  if(LV.src)URL.revokeObjectURL(LV.src);
+  LOCALFILE=file;LV.src=URL.createObjectURL(file);LV.style.display='';LV.playbackRate=+$('#rate').value||1;
+  P=LP;ready=true;
+  openState('f_'+fhash(file.name+'|'+file.size));
+  if(!S.title||S.title!==file.name){S.title=file.name;save()}
+  $('#url').value='';$('#url').placeholder='내 파일: '+file.name+' · YouTube 주소를 넣으면 영상으로 돌아가요';
+}
+$('#lfBtn').onclick=()=>$('#lfFile').click();
+$('#lfFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)loadLocal(f)};
 function applyState(saved){
   Object.assign(S,{bpm:120,beats:4,offset:0,a:null,b:null,sections:[],unit:4,ana:null,divided:false,title:''},saved||{});if(saved&&saved.divided==null&&saved.ana)S.divided=true;
   syncInputs();renderGrid();renderSecs();showAna();renderProjects();
@@ -392,6 +432,7 @@ let userRate=1;
 async function startAnalysis(){
   if(!ready){msg('먼저 영상을 불러와 주세요.');return}
   if(analyzing)return;
+  if(mode==='local'){analyzeLocal();return}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getDisplayMedia){msg('이 브라우저는 탭 소리 분석을 지원하지 않아요. 컴퓨터의 Chrome이나 Edge에서 열어 주세요. (BPM과 1마디 시작은 직접 맞출 수 있어요.)');return}
   const ac=audio();let stream;
   try{stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},preferCurrentTab:true,selfBrowserSurface:'include',systemAudio:'include'})}
@@ -432,20 +473,36 @@ function endRec(run){
   if(vEnd<12){$('#anaProg').hidden=true;msg('분석하려면 적어도 12초 이상 들어야 해요. 조금 더 길게 들려준 뒤 "여기까지 분석"을 눌러 주세요.');return}
   $('#anaTxt').textContent='박을 계산하는 중…';$('#anaBarFill').style.width='100%';
   setTimeout(()=>{
+    const x=new Float32Array(R.n);let o=0;for(const c of R.chunks){x.set(c,o);o+=c.length}
+    finishAnalysis(x,R.sr,R.pairs,R.rate,vEnd);
+    $('#anaProg').hidden=true;
+  },30);
+}
+async function analyzeLocal(){
+  if(!LOCALFILE)return;
+  $('#anaProg').hidden=false;$('#anaBtn').disabled=true;$('#anaTxt').textContent='파일 소리를 읽는 중…';$('#anaBarFill').style.width='30%';
+  try{
+    const buf=await audio().decodeAudioData(await LOCALFILE.arrayBuffer());
+    $('#anaTxt').textContent='박을 계산하는 중…';$('#anaBarFill').style.width='70%';await new Promise(r=>setTimeout(r,30));
+    const sr0=buf.sampleRate,ds=sr0>=44100?2:1,c0=buf.getChannelData(0),c1=buf.numberOfChannels>1?buf.getChannelData(1):c0,n=Math.floor(c0.length/ds),x=new Float32Array(n);
+    for(let i=0;i<n;i++){let s=0;for(let d=0;d<ds;d++)s+=c0[i*ds+d]+c1[i*ds+d];x[i]=s/(2*ds)}
+    const sr=sr0/ds,pairs=[];for(let i=0;i<=n;i+=2048)pairs.push([i,i/sr]);
+    if(n/sr<12)msg('분석하려면 12초 이상인 파일이 필요해요.');else finishAnalysis(x,sr,pairs,1,n/sr);
+  }catch(e){console.error(e);msg('이 파일의 소리를 읽지 못했어요. mp3·m4a·wav·mp4 파일로 다시 해 보세요.')}
+  $('#anaProg').hidden=true;$('#anaBtn').disabled=false;
+}
+function finishAnalysis(x,sr,pairs,rate,vEnd){
     try{
-      const x=new Float32Array(R.n);let o=0;for(const c of R.chunks){x.set(c,o);o+=c.length}
-      ANA=analyzeAudio(x,R.sr,R.pairs,R.rate);
+      ANA=analyzeAudio(x,sr,pairs,rate);
       let N=S.beats;
       if(N===3||N===4){const s3=placeBars(ANA,3).contrast,s4=placeBars(ANA,4).contrast;N=s3>s4*1.25?3:4}
       const pl=placeBars(ANA,N);
-      S.divided=true;S.ana={bpm:ANA.bpm,beats:N,score:ANA.score,drift:ANA.drift,conf:pl.conf,until:vEnd,rate:R.rate};
+      S.divided=true;S.ana={bpm:ANA.bpm,beats:N,score:ANA.score,drift:ANA.drift,conf:pl.conf,until:vEnd,rate};
       setTempo({bpm:Math.round(ANA.bpm*100)/100,beats:N,offset:pl.offset});
       S.a=S.b=null;paintSel();save();showAna();
       P.seekTo(Math.max(0,pl.offset-.5),true);
       msg('');
     }catch(e){console.error(e);msg('분석에 실패했어요. 박이 뚜렷한 부분이 들어가도록 다시 해 보거나, BPM을 직접 넣어 주세요.')}
-    $('#anaProg').hidden=true;
-  },30);
 }
 $('#anaBtn').onclick=startAnalysis;$('#divBtn').onclick=startAnalysis;
 $('#divManual').onclick=()=>{if(!S.vid){msg('먼저 영상을 불러와 주세요.');return}S.divided=true;S.a=S.b=null;save();renderGrid();$('.barBox').scrollIntoView({behavior:'smooth',block:'start'})};
@@ -585,10 +642,10 @@ function download(obj,name){
   const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
 $('#pjSave').onclick=()=>{if(!S.vid){msg('먼저 영상을 불러와 주세요.');return}save();
-  download({app:'bar-looper',version:1,exportedAt:new Date().toISOString(),projects:[{vid:S.vid,url:'https://www.youtube.com/watch?v='+S.vid,...proj()}]},fileName(S.title||S.vid))};
+  download({app:'bar-looper',version:1,exportedAt:new Date().toISOString(),projects:[{vid:S.vid,url:S.vid.startsWith('f_')?'':'https://www.youtube.com/watch?v='+S.vid,...proj()}]},fileName(S.title||S.vid))};
 $('#pjSaveAll').onclick=()=>{if(S.vid)save();const ps=allProjects();if(!ps.length){msg('저장된 곡이 아직 없어요.');return}
   const d=new Date(),ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-  download({app:'bar-looper',version:1,exportedAt:d.toISOString(),projects:ps.map(p=>({url:'https://www.youtube.com/watch?v='+p.vid,...p}))},fileName('전체 '+ps.length+'곡 '+ds))};
+  download({app:'bar-looper',version:1,exportedAt:d.toISOString(),projects:ps.map(p=>({url:p.vid.startsWith('f_')?'':'https://www.youtube.com/watch?v='+p.vid,...p}))},fileName('전체 '+ps.length+'곡 '+ds))};
 $('#pjOpen').onclick=()=>$('#pjFile').click();
 $('#pjFile').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -596,7 +653,7 @@ $('#pjFile').onchange=async e=>{
   const list=data&&data.app==='bar-looper'&&Array.isArray(data.projects)?data.projects:null;
   if(!list||!list.length){msg('마디 루퍼 프로젝트 파일이 아니에요.');return}
   let n=0;
-  for(const p of list){const vid=typeof p.vid==='string'&&/^[\w-]{11}$/.test(p.vid)?p.vid:parseId(String(p.url||''));if(!vid)continue;
+  for(const p of list){const vid=typeof p.vid==='string'&&(/^[\w-]{11}$/.test(p.vid)||/^f_[0-9a-f]{8}$/.test(p.vid))?p.vid:parseId(String(p.url||''));if(!vid)continue;
     const keep={bpm:+p.bpm||120,beats:+p.beats||4,offset:+p.offset||0,a:p.a??null,b:p.b??null,sections:Array.isArray(p.sections)?p.sections:[],unit:+p.unit||4,ana:p.ana||null,divided:!!p.divided,title:String(p.title||''),savedAt:+p.savedAt||Date.now()};
     store.set('bl:v:'+vid,keep);cloudPush(vid);n++;if(list.length===1||vid===S.vid)var openVid=vid}
   renderProjects();
@@ -607,6 +664,7 @@ $('#pjList').addEventListener('click',e=>{
   const o=e.target.closest('[data-open]'),r=e.target.closest('[data-rm]');
   if(r){const vid=r.dataset.rm;const b=r;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='삭제?';setTimeout(()=>{if(b.isConnected){b.dataset.sure='';b.textContent='✕'}},2500);return}
     try{localStorage.removeItem('bl:v:'+vid)}catch(err){}if(CLOUD&&CLOUD.user)CLOUD.del(vid).catch(()=>setCloud('삭제 실패',true));renderProjects();return}
+  if(o&&o.dataset.open.startsWith('f_')){const d=store.get('bl:v:'+o.dataset.open)||{};msg('내 파일 프로젝트예요. 「'+(d.title||'파일')+'」을 다시 골라 주세요. 같은 파일이면 설정이 그대로 열려요.');$('#lfFile').click();return}
   if(o){const vid=o.dataset.open;$('#url').value='https://www.youtube.com/watch?v='+vid;store.set('bl:last',$('#url').value);load(vid)}
 });
 
