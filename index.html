@@ -35,11 +35,13 @@ h1{font-size:22px;margin:0;letter-spacing:-.02em}h2{font-size:15px;margin:0 0 10
 <style>
 header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:14px}
 header form{flex:1 1 420px;display:flex;gap:8px}header form input{flex:1}
+#cloud{display:flex;gap:8px;align-items:center;font-size:14px}#cloud img{width:32px;height:32px;border-radius:50%}#cloud .st{color:var(--mut)}#cloud .st.err{color:var(--now)}
 #msg{margin:0 0 12px;padding:10px 14px;border-radius:10px;background:var(--selbg);display:none}
 </style>
 <header>
-  <h1>마디 루퍼 <span class="mut" style="font-size:13px;font-weight:500">v1.5 · 2026-12-08</span></h1>
+  <h1>마디 루퍼 <span class="mut" style="font-size:13px;font-weight:500">v1.6 · 2026-12-08</span></h1>
   <form id="urlForm"><input id="url" type="text" placeholder="YouTube 주소를 붙여넣으세요" aria-label="YouTube 주소"><button class="on" type="submit">불러오기</button></form>
+  <div id="cloud"></div>
 </header>
 <p id="msg"></p>
 
@@ -206,7 +208,7 @@ const spb=()=>60/S.bpm, bd=()=>spb()*S.beats, bs=n=>S.offset+(n-1)*bd();
 function msg(t){const m=$('#msg');m.textContent=t||'';m.style.display=t?'block':'none'}
 const mmss=t=>{t=Math.max(0,Math.floor(t+1e-6));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
 function proj(){return{bpm:S.bpm,beats:S.beats,offset:S.offset,a:S.a,b:S.b,sections:S.sections,unit:S.unit,ana:S.ana,divided:S.divided,title:S.title||'',savedAt:Date.now()}}
-function save(){if(!S.vid)return;store.set('bl:v:'+S.vid,proj());if(typeof renderProjects==='function')renderProjects()}
+function save(){if(!S.vid)return;store.set('bl:v:'+S.vid,proj());if(typeof renderProjects==='function')renderProjects();if(typeof cloudPush==='function')cloudPush(S.vid)}
 
 /* ---------- 오디오(클릭) ---------- */
 let AC=null;
@@ -227,10 +229,13 @@ function load(id){
   msg('');S.vid=id;dur=0;loops=0;$('#loopN').textContent=0;
   const saved=store.get('bl:v:'+id)||{};
   if(analyzing)endRec(false);ANA=null;AB=null;paintAB();
-  Object.assign(S,{bpm:120,beats:4,offset:0,a:null,b:null,sections:[],unit:4,ana:null,divided:false,title:''},saved);if(saved.divided==null&&saved.ana)S.divided=true;
-  syncInputs();renderGrid();renderSecs();showAna();renderProjects();
+  applyState(saved);
   if(!S.ana)msg('영상을 불러왔어요. "마디 나누기"를 누르면 BPM과 첫 박을 찾아 마디와 시간이 자동으로 나뉘어요.');
   if(apiReady)makePlayer(id);else pending=id;
+}
+function applyState(saved){
+  Object.assign(S,{bpm:120,beats:4,offset:0,a:null,b:null,sections:[],unit:4,ana:null,divided:false,title:''},saved||{});if(saved&&saved.divided==null&&saved.ana)S.divided=true;
+  syncInputs();renderGrid();renderSecs();showAna();renderProjects();
 }
 function afterLoad(){setTimeout(()=>{dur=P.getDuration()||0;renderGrid()},400);setTimeout(()=>{try{const t=P.getVideoData().title;if(t&&t!==S.title){S.title=t;save()}}catch(e){}},1500)}
 $('#urlForm').addEventListener('submit',e=>{e.preventDefault();const id=parseId($('#url').value);if(!id){msg('YouTube 주소에서 영상 ID를 찾지 못했어요.');return}store.set('bl:last',$('#url').value.trim());load(id)});
@@ -593,7 +598,7 @@ $('#pjFile').onchange=async e=>{
   let n=0;
   for(const p of list){const vid=typeof p.vid==='string'&&/^[\w-]{11}$/.test(p.vid)?p.vid:parseId(String(p.url||''));if(!vid)continue;
     const keep={bpm:+p.bpm||120,beats:+p.beats||4,offset:+p.offset||0,a:p.a??null,b:p.b??null,sections:Array.isArray(p.sections)?p.sections:[],unit:+p.unit||4,ana:p.ana||null,divided:!!p.divided,title:String(p.title||''),savedAt:+p.savedAt||Date.now()};
-    store.set('bl:v:'+vid,keep);n++;if(list.length===1||vid===S.vid)var openVid=vid}
+    store.set('bl:v:'+vid,keep);cloudPush(vid);n++;if(list.length===1||vid===S.vid)var openVid=vid}
   renderProjects();
   if(openVid){$('#url').value='https://www.youtube.com/watch?v='+openVid;store.set('bl:last',$('#url').value);load(openVid)}
   msg(n+'곡을 불러왔어요.'+(n>1?' 아래 목록에서 곡을 눌러 여세요.':''));
@@ -601,7 +606,7 @@ $('#pjFile').onchange=async e=>{
 $('#pjList').addEventListener('click',e=>{
   const o=e.target.closest('[data-open]'),r=e.target.closest('[data-rm]');
   if(r){const vid=r.dataset.rm;const b=r;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='삭제?';setTimeout(()=>{if(b.isConnected){b.dataset.sure='';b.textContent='✕'}},2500);return}
-    try{localStorage.removeItem('bl:v:'+vid)}catch(err){}renderProjects();return}
+    try{localStorage.removeItem('bl:v:'+vid)}catch(err){}if(CLOUD&&CLOUD.user)CLOUD.del(vid).catch(()=>setCloud('삭제 실패',true));renderProjects();return}
   if(o){const vid=o.dataset.open;$('#url').value='https://www.youtube.com/watch?v='+vid;store.set('bl:last',$('#url').value);load(vid)}
 });
 
@@ -627,9 +632,74 @@ document.addEventListener('keydown',e=>{
   else if(k==='Escape')$('#clearSel').click();
 });
 
+/* ---------- 구글 로그인 자동 저장 (Firebase) ---------- */
+let CLOUD=null,cloudMode='loading',cloudSt='',cloudErr=false,lastSync=0;const pushTimers={};
+function setCloud(t,err){cloudSt=t;cloudErr=!!err;renderCloud()}
+function renderCloud(){
+  const c=$('#cloud');
+  if(cloudMode==='loading'){c.innerHTML='';return}
+  if(cloudMode==='off'){c.innerHTML='<button id="cIn">Google 로그인</button>';return}
+  if(!CLOUD.user){c.innerHTML='<button id="cIn" class="on">Google로 로그인</button><span class="st">로그인하면 자동 저장</span>';return}
+  const u=CLOUD.user;
+  c.innerHTML=(u.photo?'<img alt="" referrerpolicy="no-referrer" src="'+esc(u.photo)+'">':'')+'<span><b>'+esc(u.name||'')+'</b><br><span class="st'+(cloudErr?' err':'')+'">'+esc(cloudSt||'동기화됨')+'</span></span><button id="cOut">로그아웃</button>';
+}
+$('#cloud').addEventListener('click',async e=>{
+  if(e.target.id==='cIn'){
+    if(cloudMode==='off'){msg('구글 로그인 저장이 아직 설정되지 않았어요. 저장소의 firebase-config.js에 Firebase 설정을 넣어야 해요(README 참고).');return}
+    try{await CLOUD.signIn()}catch(err){if(err&&err.code!=='auth/popup-closed-by-user'&&err.code!=='auth/cancelled-popup-request')msg('로그인하지 못했어요: '+(err.code||err.message))}
+  }
+  if(e.target.id==='cOut'){await CLOUD.signOut()}
+});
+function cloudPush(vid){
+  if(!CLOUD||!CLOUD.user||!vid)return;
+  clearTimeout(pushTimers[vid]);setCloud('저장 중…');
+  pushTimers[vid]=setTimeout(async()=>{const d=store.get('bl:v:'+vid);if(!d)return;
+    try{await CLOUD.push(vid,JSON.parse(JSON.stringify(d)));setCloud('동기화됨 · '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}))}catch(err){console.error(err);setCloud('저장 실패 — 인터넷 연결 확인',true)}},1200);
+}
+async function syncAll(){
+  if(!CLOUD||!CLOUD.user)return;lastSync=Date.now();setCloud('불러오는 중…');
+  try{
+    const remote=await CLOUD.pullAll(),local={};allProjects().forEach(({vid,...d})=>local[vid]=d);
+    let cur=false;const ups=[];
+    for(const vid in remote){const r=remote[vid],l=local[vid];if(!l||(+r.savedAt||0)>(+l.savedAt||0)){store.set('bl:v:'+vid,r);if(vid===S.vid)cur=true}}
+    for(const vid in local){const r=remote[vid],l=local[vid];if(!r||(+l.savedAt||0)>(+r.savedAt||0))ups.push(CLOUD.push(vid,JSON.parse(JSON.stringify(l))))}
+    await Promise.all(ups);
+    renderProjects();if(cur&&!analyzing)applyState(store.get('bl:v:'+S.vid));
+    const n=Object.keys({...remote,...local}).length;setCloud('동기화됨 · '+n+'곡');
+  }catch(err){console.error(err);setCloud('동기화 실패 — 다시 로그인해 보세요',true)}
+}
+window.BL={
+  cloudReady(api){CLOUD=api;cloudMode=api?'on':'off';renderCloud()},
+  authChanged(){renderCloud();if(CLOUD.user)syncAll()}
+};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&CLOUD&&CLOUD.user&&Date.now()-lastSync>30000)syncAll()});
+
 syncInputs();renderGrid();renderProjects();setRate(1);
 const last=store.get('bl:last');if(last){$('#url').value=last}
 if(location.protocol==='file:')msg('파일을 직접 열면 YouTube 영상이 재생되지 않을 수 있어요. GitHub Pages에 올리거나 로컬 서버로 열어 주세요.');
+}
+</script>
+<script type="module">
+// Firebase(구글 로그인 + Firestore) 연결. 설정은 firebase-config.js 에 넣습니다.
+let cfg=null;
+try{cfg=(await import('./firebase-config.js')).firebaseConfig}catch(e){}
+if(!cfg||!cfg.apiKey){window.BL.cloudReady(null)}
+else{
+  try{
+    const base='https://www.gstatic.com/firebasejs/10.12.2/';
+    const [{initializeApp},{getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged},{getFirestore,doc,setDoc,deleteDoc,getDocs,collection}]=
+      await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
+    const app=initializeApp(cfg),auth=getAuth(app),db=getFirestore(app);
+    const ref=vid=>doc(db,'users',api.user.uid,'projects',vid);
+    const api={user:null,
+      signIn:()=>signInWithPopup(auth,new GoogleAuthProvider()),
+      signOut:()=>signOut(auth),
+      push:(vid,data)=>setDoc(ref(vid),data),
+      del:vid=>deleteDoc(ref(vid)),
+      pullAll:async()=>{const out={};(await getDocs(collection(db,'users',api.user.uid,'projects'))).forEach(d=>{out[d.id]=d.data()});return out}};
+    window.BL.cloudReady(api);
+    onAuthStateChanged(auth,u=>{api.user=u?{uid:u.uid,name:u.displayName||u.email||'',photo:u.photoURL||''}:null;window.BL.authChanged()});
+  }catch(e){console.error(e);window.BL.cloudReady(null)}
 }
 </script>
 </body>
