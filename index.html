@@ -38,7 +38,7 @@ header form{flex:1 1 420px;display:flex;gap:8px}header form input{flex:1}
 #msg{margin:0 0 12px;padding:10px 14px;border-radius:10px;background:var(--selbg);display:none}
 </style>
 <header>
-  <h1>마디 루퍼 <span class="mut" style="font-size:13px;font-weight:500">v1.4 · 2026-12-08</span></h1>
+  <h1>마디 루퍼 <span class="mut" style="font-size:13px;font-weight:500">v1.5 · 2026-12-08</span></h1>
   <form id="urlForm"><input id="url" type="text" placeholder="YouTube 주소를 붙여넣으세요" aria-label="YouTube 주소"><button class="on" type="submit">불러오기</button></form>
 </header>
 <p id="msg"></p>
@@ -61,8 +61,11 @@ header form{flex:1 1 420px;display:flex;gap:8px}header form input{flex:1}
 #play{min-width:110px;font-weight:700}
 #abBtn{font-weight:700}#abBtn.wait{background:var(--now);border-color:var(--now);color:#fff;animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.6}}
-.speed{display:flex;gap:8px;align-items:center;flex:1 1 260px}.speed input{flex:1}
-#rateVal{min-width:4.5ch;font-weight:700;text-align:right}
+.speedBox{margin-top:10px;padding:12px 14px;display:grid;gap:10px}
+.speed{display:flex;gap:10px;align-items:center}.speed input{flex:1;accent-color:var(--sel);height:28px}
+#rateVal{min-width:4.5ch;font-size:20px;font-weight:800;text-align:right}
+.speed .step{min-width:44px;padding:0;font-size:18px}
+.presets{display:flex;flex-wrap:wrap;gap:8px}.presets button{min-width:64px;font-weight:600}
 @media(max-width:600px){.board{grid-template-columns:auto minmax(0,1fr)}.meta{grid-column:1/-1;text-align:left;display:flex;gap:16px}}
 </style>
 <div class="main">
@@ -78,8 +81,12 @@ header form{flex:1 1 420px;display:flex;gap:8px}header form input{flex:1}
     <button id="abBtn" class="ab" title="A — 한 번: A 지점, 두 번: B 지점, 세 번: 해제">A-B 루프</button>
     <button id="loopBtn" class="on" title="L">구간 반복</button>
     <button id="clickBtn" title="M">메트로놈</button>
-    <div class="speed"><span class="mut">속도</span><input id="rate" type="range" min="0.25" max="2" step="0.05" value="1" aria-label="재생 속도"><span id="rateVal">1.00×</span></div>
-    <div class="row"><button data-r="0.5">0.5</button><button data-r="0.75">0.75</button><button data-r="1">1</button></div>
+
+  </div>
+  <div class="card speedBox">
+    <div class="speed"><span class="mut">속도</span><button class="step" data-rs="-0.05" aria-label="느리게">−</button><input id="rate" type="range" min="0.25" max="2" step="0.05" value="1" list="rateTicks" aria-label="재생 속도"><button class="step" data-rs="0.05" aria-label="빠르게">+</button><span id="rateVal">1.00×</span></div>
+    <datalist id="rateTicks"><option value="0.5"></option><option value="0.75"></option><option value="1"></option><option value="1.5"></option><option value="2"></option></datalist>
+    <div class="presets"><button data-r="0.5">0.5×</button><button data-r="0.75">0.75×</button><button data-r="0.9">0.9×</button><button data-r="0.95">0.95×</button><button data-r="1">1×</button></div>
   </div>
  </section>
 
@@ -341,11 +348,12 @@ setInterval(()=>{
 
 /* ---------- 속도 ---------- */
 function setRate(r){
-  r=Math.round(Math.min(2,Math.max(.25,r))*100)/100;$('#rate').value=r;$('#rateVal').textContent=r.toFixed(2)+'×';
+  r=Math.round(Math.min(2,Math.max(.25,r))*100)/100;$('#rate').value=r;$('#rateVal').textContent=r.toFixed(2)+'×';$$('[data-r]').forEach(b=>b.classList.toggle('on',Math.abs(+b.dataset.r-r)<.001));
   if(!ready)return;P.setPlaybackRate(r);
   setTimeout(()=>{const a=P.getPlaybackRate();if(Math.abs(a-r)>.001){$('#rate').value=a;$('#rateVal').textContent=a.toFixed(2)+'×';msg('이 영상은 '+r+'× 대신 '+a+'×로 재생돼요.')}},350);
 }
 $('#rate').oninput=e=>setRate(+e.target.value);
+$$('[data-rs]').forEach(b=>b.onclick=()=>setRate(+$('#rate').value+ +b.dataset.rs));
 $$('[data-r]').forEach(b=>b.onclick=()=>setRate(+b.dataset.r));
 $('#loopBtn').onclick=e=>{loop=!loop;e.currentTarget.classList.toggle('on',loop)};
 $('#clickBtn').onclick=e=>{audio();click=!click;lastBeat=null;e.currentTarget.classList.toggle('on',click)};
@@ -619,7 +627,7 @@ document.addEventListener('keydown',e=>{
   else if(k==='Escape')$('#clearSel').click();
 });
 
-syncInputs();renderGrid();renderProjects();
+syncInputs();renderGrid();renderProjects();setRate(1);
 const last=store.get('bl:last');if(last){$('#url').value=last}
 if(location.protocol==='file:')msg('파일을 직접 열면 YouTube 영상이 재생되지 않을 수 있어요. GitHub Pages에 올리거나 로컬 서버로 열어 주세요.');
 }
